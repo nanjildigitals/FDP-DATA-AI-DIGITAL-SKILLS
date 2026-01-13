@@ -1,0 +1,109 @@
+module my_ts_controller(input side_road_has_car,
+                        input timer_done,
+                        output timer_start,
+                        output [1:0] main_road_signal,
+                        output [1:0] side_road_signal,
+                        input clk,
+                        input rst_n);
+  
+  parameter MR_GR_SR_RD = 4'b0010,
+            MR_YL_SR_RD = 4'b0110,
+            MR_RD_SR_GR = 4'b1000,
+            MR_RD_SR_YL = 4'b1001;
+  
+  reg [3:0] st_cur_r, st_nxt_s;
+  reg timer_start_r, timer_start_1r;
+
+  always @(st_cur_r or side_road_has_car or timer_done)begin
+    st_nxt_s    = st_cur_r;
+    timer_start_r = 0;
+    case(st_cur_r) 
+      MR_GR_SR_RD : begin  
+         if(side_road_has_car) st_nxt_s = MR_YL_SR_RD;
+       end
+      MR_YL_SR_RD : begin
+         timer_start_r = 1;
+         if(timer_done) st_nxt_s = MR_RD_SR_GR;
+       end
+      MR_RD_SR_GR : begin
+         if(!side_road_has_car) st_nxt_s = MR_RD_SR_YL;
+       end
+      MR_RD_SR_YL : begin
+         timer_start_r = 1;
+         if(timer_done) st_nxt_s = MR_GR_SR_RD;
+       end
+    endcase
+  end
+  
+  always @(posedge clk or negedge rst_n) begin
+    if(!rst_n) begin
+      st_cur_r <= MR_GR_SR_RD;
+    end
+    else begin
+      st_cur_r <= st_nxt_s;
+    end
+  end
+  
+  always @(posedge clk or negedge rst_n)begin
+    if(!rst_n)begin
+	  timer_start_1r <= 0;
+	end
+	else begin
+	  timer_start_1r <= timer_start_r;
+	end
+  end
+  
+  assign main_road_signal = st_cur_r[3:2];
+  assign side_road_signal = st_cur_r[1:0];
+  assign timer_start      = timer_start_r & !timer_start_1r;
+
+endmodule: my_ts_controller
+
+// Test Bench
+module tb_top();
+  logic clk;
+  logic rst_n;
+  logic side_road_has_car;
+  logic timer_done;
+  logic  timer_start;
+  logic [1:0] main_road_signal;
+  logic [1:0] side_road_signal;
+  //DUT instatiation
+  my_ts_controller i_my_ts_controller(.clk(clk),
+                                      .rst_n(rst_n),
+                                      .side_road_has_car(side_road_has_car),
+                                      .timer_done(timer_done),
+                                      .timer_start(timer_start),
+                                      .main_road_signal(main_road_signal),
+                                      .side_road_signal(side_road_signal));
+  
+  parameter CLOCK_PERIOD = 10;
+  parameter RESET_PERIOD = 2;
+  initial #200 $finish();
+  initial begin
+    clock_generation();
+  end
+  
+  initial begin
+    reset_generation();
+  end
+  
+ 
+   task clock_generation();
+    clk=0;
+     forever begin
+       #(CLOCK_PERIOD/2);
+       clk = ~clk;
+     end
+   endtask :clock_generation
+    
+  
+    task reset_generation();
+      rst_n =1;
+      @(posedge clk);
+       rst_n =0;
+      repeat(RESET_PERIOD)@(posedge clk);
+      rst_n= 1;
+    endtask :reset_generation 
+  
+endmodule:tb_top
